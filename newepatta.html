@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Patta</title>
+    <!-- Tailwind CSS for modern styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter font -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+    <!-- Leaflet CSS for maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIINmSBy7D0JpXWf3Tq9O4h3sOqR0m9Xf30=" crossorigin="" />
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        #map {
+            height: 400px;
+            width: 100%;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white rounded-xl shadow-lg p-6 sm:p-8">
+        <h1 class="text-3xl sm:text-4xl font-bold text-center text-gray-800 mb-6">
+            Online Patta
+        </h1>
+
+        <!-- Form for survey number input -->
+        <form id="pattaForm" class="flex flex-col sm:flex-row gap-4 mb-8">
+            <input
+                type="text"
+                id="surveyNumberInput"
+                placeholder="Enter Survey Number (e.g., 101, 202, 303)"
+                class="flex-grow p-3 text-gray-700 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+            <button
+                type="submit"
+                class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-colors duration-200 shadow-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
+            >
+                Search
+            </button>
+        </form>
+
+        <!-- Container for results -->
+        <div id="results" class="bg-gray-50 p-6 rounded-xl border border-gray-200">
+            <div id="loading" class="hidden text-center text-gray-500">
+                <p>Loading...</p>
+            </div>
+            
+            <div id="pattaDetails" class="hidden">
+                <div class="mb-6">
+                    <p class="text-gray-500 text-sm">Owner Name:</p>
+                    <p id="ownerName" class="text-2xl font-semibold text-gray-800"></p>
+                </div>
+                <!-- Map container -->
+                <div id="map"></div>
+            </div>
+
+            <div id="initialMessage" class="text-center text-gray-500">
+                <p>Enter a survey number and click 'Search' to view details.</p>
+            </div>
+            <div id="errorMessage" class="hidden text-center text-red-500 font-semibold">
+                <p>Survey number not found. Please try again.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JavaScript -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20n6n+A4+a8vS8kL6w0qfX9X7Q7G9j9f1L+iX890vC4=" crossorigin=""></script>
+
+    <script>
+        // Ensure the DOM is fully loaded before running the script
+        document.addEventListener('DOMContentLoaded', function() {
+            // Use an IIFE to keep variables out of the global scope
+            (function() {
+                // Get references to all the important HTML elements
+                const form = document.getElementById('pattaForm');
+                const surveyNumberInput = document.getElementById('surveyNumberInput');
+                const initialMessage = document.getElementById('initialMessage');
+                const errorMessage = document.getElementById('errorMessage');
+                const loadingMessage = document.getElementById('loading');
+                const pattaDetails = document.getElementById('pattaDetails');
+                const ownerNameElement = document.getElementById('ownerName');
+                const mapElement = document.getElementById('map');
+
+                let map; // A variable to hold the Leaflet map instance
+
+                // Mock data for demonstration purposes
+                // In a real application, this data would come from a database.
+                const mockData = {
+                    '101': {
+                        owner: 'John Doe',
+                        lat: 11.016844, // Latitude for Coimbatore
+                        lng: 76.955833  // Longitude for Coimbatore
+                    },
+                    '202': {
+                        owner: 'Jane Smith',
+                        lat: 10.790483, // Latitude for Trichy
+                        lng: 78.704673  // Longitude for Trichy
+                    },
+                    '303': {
+                        owner: 'Velayutham',
+                        lat: 9.925201,  // Latitude for Madurai
+                        lng: 78.119774  // Longitude for Madurai
+                    }
+                };
+
+                // Function to initialize or update the map
+                function initializeMap(latitude, longitude) {
+                    // Check if the Leaflet library has loaded. If not, try again in 100ms.
+                    if (typeof L === 'undefined') {
+                        console.error('Leaflet library (L) is not defined. Retrying in 100ms...');
+                        setTimeout(() => initializeMap(latitude, longitude), 100);
+                        return;
+                    }
+
+                    // If a map already exists, remove it before creating a new one
+                    if (map) {
+                        map.remove();
+                    }
+                    
+                    // Create the map, centered on the given coordinates
+                    map = L.map(mapElement).setView([latitude, longitude], 17); // '17' is the zoom level
+
+                    // Add a satellite tile layer to the map from Esri
+                    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+                        attribution: 'Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community'
+                    }).addTo(map);
+                }
+
+                // Function to display the results
+                function displayResults(data) {
+                    // Update the owner name on the page
+                    ownerNameElement.textContent = data.owner;
+                    
+                    // Initialize the map with the location from the data
+                    initializeMap(data.lat, data.lng);
+
+                    // Show the details container and hide other messages
+                    initialMessage.classList.add('hidden');
+                    errorMessage.classList.add('hidden');
+                    loadingMessage.classList.add('hidden');
+                    pattaDetails.classList.remove('hidden');
+                }
+
+                // Function to show an error message
+                function displayError() {
+                    // Hide all other containers and show the error message
+                    initialMessage.classList.add('hidden');
+                    pattaDetails.classList.add('hidden');
+                    loadingMessage.classList.add('hidden');
+                    errorMessage.classList.remove('hidden');
+                }
+
+                // Add an event listener to the form to handle submission
+                form.addEventListener('submit', function(event) {
+                    // Prevent the default form submission behavior (reloading the page)
+                    event.preventDefault();
+                    
+                    // Show the loading message
+                    loadingMessage.classList.remove('hidden');
+                    pattaDetails.classList.add('hidden');
+                    errorMessage.classList.add('hidden');
+                    initialMessage.classList.add('hidden');
+
+                    // Get the user's input and remove any whitespace
+                    const surveyNumber = surveyNumberInput.value.trim();
+
+                    // Use a small delay to simulate a network request
+                    setTimeout(() => {
+                        // Look up the survey number in our mock data
+                        const data = mockData[surveyNumber];
+
+                        if (data) {
+                            // If data is found, display the results
+                            displayResults(data);
+                        } else {
+                            // If no data is found, display the error message
+                            displayError();
+                        }
+                    }, 1000); // 1-second delay
+                });
+            })();
+        });
+    </script>
+
+</body>
+</html>
